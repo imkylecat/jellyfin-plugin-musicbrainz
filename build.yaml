@@ -1,16 +1,16 @@
 ---
-name: "Template"
-guid: "eb5d7894-8eef-4b36-aa6f-5d124e828ce1"
+name: "KairuMusicBrainz"
+guid: "3f7c8b1a-4e92-4d5f-a6e3-1b2c9d0e5f87"
 version: "1.0.0.0"
-targetAbi: "10.9.0.0"
-framework: "net8.0"
-overview: "Short description about your plugin"
+targetAbi: "10.11.0.0"
+framework: "net9.0"
+overview: "A custom MusicBrainz metadata provider plugin for Jellyfin"
 description: >
-  This is a longer description that can span more than one
-  line and include details about your plugin.
-category: "General"
-owner: "jellyfin"
+  KairuMusicBrainz is a custom Jellyfin plugin that integrates with the
+  MusicBrainz API to provide music metadata for your library.
+category: "Metadata"
+owner: "imkylecat"
 artifacts:
-- "Jellyfin.Plugin.Template.dll"
+- "Jellyfin.Plugin.KairuMusicBrainz.dll"
 changelog: >
-  changelog
+  Initial release

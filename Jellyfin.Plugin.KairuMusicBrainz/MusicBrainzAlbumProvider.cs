@@ -102,11 +102,14 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
         }
         else
         {
-            // I'm sure there is a better way but for now it resolves search for 12" Mixes
             var queryName = searchInfo.Name.Replace("\"", string.Empty, StringComparison.Ordinal);
             var albumArtist = searchInfo.AlbumArtists.FirstOrDefault() ?? string.Empty;
 
-            var releaseSearchResults = await _musicBrainzQuery.FindReleasesAsync($"\"{queryName}\" AND artist:\"{albumArtist}\"", null, null, false, cancellationToken)
+            var query = string.IsNullOrEmpty(albumArtist)
+                ? $"\"{queryName}\""
+                : $"\"{queryName}\" AND artist:\"{albumArtist}\"";
+
+            var releaseSearchResults = await _musicBrainzQuery.FindReleasesAsync(query, null, null, false, cancellationToken)
                 .ConfigureAwait(false);
 
             if (releaseSearchResults.Results.Count > 0)

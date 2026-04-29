@@ -106,7 +106,7 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
             var queryName = searchInfo.Name.Replace("\"", string.Empty, StringComparison.Ordinal);
             var albumArtist = searchInfo.AlbumArtists.FirstOrDefault() ?? string.Empty;
 
-            var releaseSearchResults = await _musicBrainzQuery.FindReleasesAsync($"\"{queryName}\" AND artist:\"{albumArtist}\"c", null, null, false, cancellationToken)
+            var releaseSearchResults = await _musicBrainzQuery.FindReleasesAsync($"\"{queryName}\" AND artist:\"{albumArtist}\"", null, null, false, cancellationToken)
                 .ConfigureAwait(false);
 
             if (releaseSearchResults.Results.Count > 0)

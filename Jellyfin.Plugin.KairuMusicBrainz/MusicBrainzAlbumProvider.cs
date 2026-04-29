@@ -148,11 +148,12 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
 
     private RemoteSearchResult GetReleaseResult(IRelease releaseSearchResult)
     {
+        var date = releaseSearchResult.Date ?? releaseSearchResult.ReleaseGroup?.FirstReleaseDate;
         var searchResult = new RemoteSearchResult
         {
             Name = releaseSearchResult.Title,
-            ProductionYear = releaseSearchResult.Date?.Year,
-            PremiereDate = releaseSearchResult.Date?.NearestDate,
+            ProductionYear = date?.Year,
+            PremiereDate = date?.NearestDate,
             SearchProviderName = Name
         };
 

@@ -147,9 +147,43 @@ public class MusicBrainzAudioProvider : IRemoteMetadataProvider<Audio, SongInfo>
 
         var recordingId = info.GetProviderId(MetadataProvider.MusicBrainzRecording)
                        ?? info.GetProviderId(MetadataProvider.MusicBrainzTrack);
+        var albumId = info.GetProviderId(MetadataProvider.MusicBrainzAlbum);
+
+        IRelease? fullRelease = null;
+
+        if (string.IsNullOrWhiteSpace(recordingId) && !string.IsNullOrWhiteSpace(albumId))
+        {
+            // Album was identified — look up the release and match this track by position or name.
+            fullRelease = await _musicBrainzQuery.LookupReleaseAsync(
+                new Guid(albumId),
+                Include.Artists | Include.Recordings,
+                cancellationToken).ConfigureAwait(false);
+
+            ITrack? matchedTrack = null;
+            foreach (var medium in fullRelease.Media ?? Enumerable.Empty<IMedium>())
+            {
+                foreach (var track in medium.Tracks ?? Enumerable.Empty<ITrack>())
+                {
+                    if ((info.IndexNumber.HasValue && track.Position == info.IndexNumber)
+                        || string.Equals(track.Title, info.Name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        matchedTrack = track;
+                        break;
+                    }
+                }
+
+                if (matchedTrack is not null)
+                {
+                    break;
+                }
+            }
+
+            recordingId = matchedTrack?.Recording?.Id.ToString();
+        }
 
         if (string.IsNullOrWhiteSpace(recordingId))
         {
+            // Last resort: search by name + artist.
             var artistName = info.Artists.FirstOrDefault()
                           ?? info.AlbumArtists.FirstOrDefault()
                           ?? string.Empty;
@@ -193,19 +227,21 @@ public class MusicBrainzAudioProvider : IRemoteMetadataProvider<Audio, SongInfo>
                 .ToArray();
         }
 
-        var releases = recording.Releases;
-        if (releases is null || releases.Count == 0)
+        // Reuse the release we already fetched, or find the right one from the recording's release list.
+        if (fullRelease is null)
         {
-            return result;
+            var releases = recording.Releases;
+            if (releases is null || releases.Count == 0)
+            {
+                return result;
+            }
+
+            IRelease targetRelease = releases.FirstOrDefault(r => r.Id.ToString() == albumId) ?? releases[0];
+            fullRelease = await _musicBrainzQuery.LookupReleaseAsync(
+                targetRelease.Id,
+                Include.Artists | Include.Recordings,
+                cancellationToken).ConfigureAwait(false);
         }
-
-        var albumId = info.GetProviderId(MetadataProvider.MusicBrainzAlbum);
-        IRelease targetRelease = releases.FirstOrDefault(r => r.Id.ToString() == albumId) ?? releases[0];
-
-        var fullRelease = await _musicBrainzQuery.LookupReleaseAsync(
-            targetRelease.Id,
-            Include.Artists | Include.Recordings,
-            cancellationToken).ConfigureAwait(false);
 
         result.Item.Album = fullRelease.Title;
         result.Item.SetProviderId(MetadataProvider.MusicBrainzAlbum, fullRelease.Id.ToString());

@@ -194,7 +194,6 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
     /// <inheritdoc />
     public async Task<MetadataResult<MusicAlbum>> GetMetadata(AlbumInfo info, CancellationToken cancellationToken)
     {
-        // TODO: This sets essentially nothing. As-is, it's mostly useless. Make it actually pull metadata and use it.
         var releaseId = info.GetProviderId(MetadataProvider.MusicBrainzAlbum);
         var releaseGroupId = info.GetProviderId(MetadataProvider.MusicBrainzReleaseGroup);
 
@@ -202,21 +201,14 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
         {
             Item = new MusicAlbum()
         };
-
-        // If there is a release group, but no release ID, try to match the release
+        // If only a release group ID is known, take the first release from the group
         if (string.IsNullOrWhiteSpace(releaseId) && !string.IsNullOrWhiteSpace(releaseGroupId))
         {
-            // TODO: Actually try to match the release. Simply taking the first result is stupid.
-            var releaseGroup = await _musicBrainzQuery.LookupReleaseGroupAsync(new Guid(releaseGroupId), Include.None, null, cancellationToken).ConfigureAwait(false);
-            var release = releaseGroup.Releases?.Count > 0 ? releaseGroup.Releases[0] : null;
-            if (release is not null)
-            {
-                releaseId = release.Id.ToString();
-                result.HasMetadata = true;
-            }
+            var releaseGroup = await _musicBrainzQuery.LookupReleaseGroupAsync(new Guid(releaseGroupId), Include.Releases, null, cancellationToken).ConfigureAwait(false);
+            releaseId = releaseGroup.Releases?.Count > 0 ? releaseGroup.Releases[0].Id.ToString() : null;
         }
 
-        // If there is no release ID, lookup a release with the info we have
+        // If still no release ID, search by artist and album name
         if (string.IsNullOrWhiteSpace(releaseId))
         {
             var artistMusicBrainzId = info.GetProviderId(MetadataProvider.MusicBrainzArtist);
@@ -242,43 +234,41 @@ public class MusicBrainzAlbumProvider : IRemoteMetadataProvider<MusicAlbum, Albu
             if (releaseResult is not null)
             {
                 releaseId = releaseResult.Id.ToString();
-
-                if (releaseResult.ReleaseGroup?.Id is not null)
-                {
-                    releaseGroupId = releaseResult.ReleaseGroup.Id.ToString();
-                }
-
-                result.HasMetadata = true;
-                result.Item.ProductionYear = releaseResult.Date?.Year;
-                result.Item.Overview = releaseResult.Annotation;
+                releaseGroupId ??= releaseResult.ReleaseGroup?.Id.ToString();
             }
         }
 
-        // If we have a release ID but not a release group ID, lookup the release group
-        if (!string.IsNullOrWhiteSpace(releaseId) && string.IsNullOrWhiteSpace(releaseGroupId))
+        if (string.IsNullOrWhiteSpace(releaseId))
         {
-            var release = await _musicBrainzQuery.LookupReleaseAsync(new Guid(releaseId), Include.ReleaseGroups, cancellationToken).ConfigureAwait(false);
-            releaseGroupId = release.ReleaseGroup?.Id.ToString();
-            result.HasMetadata = true;
+            return result;
         }
 
-        // If we have a release ID and a release group ID
-        if (!string.IsNullOrWhiteSpace(releaseId) || !string.IsNullOrWhiteSpace(releaseGroupId))
+        var release = await _musicBrainzQuery.LookupReleaseAsync(
+            new Guid(releaseId),
+            Include.Artists | Include.ReleaseGroups | Include.Annotation,
+            cancellationToken).ConfigureAwait(false);
+
+        result.HasMetadata = true;
+        result.Item.Name = release.Title ?? result.Item.Name;
+        result.Item.ProductionYear = release.Date?.Year;
+        result.Item.PremiereDate = release.Date?.NearestDate;
+        result.Item.Overview = release.Annotation;
+
+        var artistCredits = release.ArtistCredit;
+        if (artistCredits is not null && artistCredits.Count > 0)
         {
-            result.HasMetadata = true;
+            result.Item.AlbumArtists = artistCredits
+                .Select(c => c.Name ?? c.Artist?.Name)
+                .OfType<string>()
+                .ToArray();
         }
 
-        if (result.HasMetadata)
-        {
-            if (!string.IsNullOrEmpty(releaseId))
-            {
-                result.Item.SetProviderId(MetadataProvider.MusicBrainzAlbum, releaseId);
-            }
+        releaseGroupId ??= release.ReleaseGroup?.Id.ToString();
 
-            if (!string.IsNullOrEmpty(releaseGroupId))
-            {
-                result.Item.SetProviderId(MetadataProvider.MusicBrainzReleaseGroup, releaseGroupId);
-            }
+        result.Item.SetProviderId(MetadataProvider.MusicBrainzAlbum, releaseId);
+        if (!string.IsNullOrEmpty(releaseGroupId))
+        {
+            result.Item.SetProviderId(MetadataProvider.MusicBrainzReleaseGroup, releaseGroupId);
         }
 
         return result;
